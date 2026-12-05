@@ -3,7 +3,7 @@ android{
  namespace="com.tyshare.friend";compileSdk=35
  defaultConfig{applicationId="com.tyshare.friend";minSdk=24;targetSdk=35;versionCode=1;versionName="1.0"}
  compileOptions{sourceCompatibility=JavaVersion.VERSION_17;targetCompatibility=JavaVersion.VERSION_17}
-  lint{checkReleaseBuilds=false;disable+="InvalidFragmentVersionForActivityResult"}
+ buildFeatures{compose=true}
  // Compose is dramatically slower in a debug build (no R8, no optimisation), so ship a real release build.
  // It is signed with the debug key so it installs directly, no keystore needed.
  buildTypes{
