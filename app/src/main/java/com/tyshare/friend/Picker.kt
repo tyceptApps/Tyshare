@@ -68,24 +68,30 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
+// Mga tab, pili-a ra
 val TABS = listOf("Files", "Videos", "Apps", "Photos", "Music")
+// Ang napili nimo, bay
 data class Pick(val key: String, val uri: Uri, val name: String, val size: Long, val tab: Int, val pkg: String = "", val game: Boolean = false)
 
+// Permiso para sa matag tab
 fun perms(tab: Int): Array<String> = if (Build.VERSION.SDK_INT >= 33)
     arrayOf(when (tab) { 1 -> Manifest.permission.READ_MEDIA_VIDEO; 3 -> Manifest.permission.READ_MEDIA_IMAGES; else -> Manifest.permission.READ_MEDIA_AUDIO })
 else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
 /** Game data (OBB) files of an app, if this phone lets us read them. */
+// Mga OBB, bug-at kaayo
 fun obbFiles(pkg: String): List<File> = try {
     File(Environment.getExternalStorageDirectory(), "Android/obb/$pkg").listFiles()?.filter { it.isFile && it.canRead() } ?: emptyList()
 } catch (e: Exception) { emptyList() }
 
+// Gi-ekspand nga mga pick
 class Expanded(val uris: List<Uri>, val infos: List<Pair<String, Long>>, val temp: List<File>)
 
 /**
  * Turns the picked items into the real list of files to send.
  * An app with split APKs becomes one .apks bundle (base + splits), and its OBB game data goes along as "obb/<package>/<file>".
  */
+// Buka-a ang mga napili
 fun expandPicks(ctx: Context, picks: List<Pick>): Expanded {
     val uris = ArrayList<Uri>(); val infos = ArrayList<Pair<String, Long>>(); val temp = ArrayList<File>()
     for (p in picks) {
@@ -109,9 +115,12 @@ fun expandPicks(ctx: Context, picks: List<Pick>): Expanded {
     return Expanded(uris, infos, temp)
 }
 
+// Nangutana na, ayaw ulit
 var askedAllFiles = false
+// Gusto ba tanang file?
 fun wantsAllFiles(picks: List<Pick>) = Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() && picks.any { it.game }
 
+// Ikarga na, hinay lang
 fun load(ctx: Context, tab: Int): List<Pick> {
     if (tab == 2) {
         val pm = ctx.packageManager
@@ -134,9 +143,11 @@ fun load(ctx: Context, tab: Int): List<Pick> {
     return out
 }
 
+// Asul, kay gwapo
 val PkBlue = Color(0xFF2B84D8)
 
 /** Loads the photo list and the first screen of thumbnails ahead of time, so opening Send has nothing heavy left to do. */
+// Pa-init sa picker, pre
 fun warmPicker(ctx: Context) {
     try {
         val l = load(ctx, 3)
@@ -150,17 +161,21 @@ fun warmPicker(ctx: Context) {
 }
 
 /** Remembers file lists and thumbnails so reopening the picker or scrolling back is instant, and caps parallel thumbnail decoding so scrolling stays smooth. */
+// Memorya nga dili makalimot
 object PkCache {
     val lists = HashMap<Int, List<Pick>>()
     val thumbs = android.util.LruCache<String, ImageBitmap>(160)
     val gate = Semaphore(3)
 }
+// Bukas ba ang picker?
 var pickerOn by mutableStateOf(false)
+// Mga kolor sa picker
 @Composable fun pkBg() = if (dk()) Color(0xFF121212) else Color.White
 @Composable fun pkStrip() = if (dk()) Color(0xFF1E1E1E) else Color(0xFFF1F1F1)
 @Composable fun pkText() = if (dk()) Color(0xFFECECEC) else Color(0xFF1B1B1B)
 @Composable fun pkMute() = if (dk()) Color(0xFF8C8C8C) else Color(0xFF777777)
 
+// Litrato o video, thumbnail
 @Composable fun Media(p: Pick, mod: Modifier, r: Dp = 15.dp) {
     val ctx = LocalContext.current
     val bmp by produceState<ImageBitmap?>(PkCache.thumbs.get(p.key), p.key) {
@@ -187,12 +202,14 @@ var pickerOn by mutableStateOf(false)
     }
 }
 
+// Pana pataas, pana paubos
 @Composable fun Chev(rot: Float, c: Color) = Canvas(Modifier.size(22.dp).graphicsLayer { rotationZ = rot }) {
     val w = size.width; val h = size.height
     val p = Path().apply { moveTo(w * .22f, h * .64f); lineTo(w * .5f, h * .36f); lineTo(w * .78f, h * .64f) }
     drawPath(p, c, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
+// Badge sa folder, orange
 @Composable fun FolderBadge(mod: Modifier) = Box(mod.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFF2643B)), Alignment.Center) {
     Canvas(Modifier.size(13.dp)) {
         val w = size.width; val h = size.height
@@ -201,6 +218,7 @@ var pickerOn by mutableStateOf(false)
     }
 }
 
+// Robot nga mahigalaon, beep-boop
 @Composable fun RobotIcon(c: Color, eye: Color) = Canvas(Modifier.size(22.dp)) {
     val w = size.width; val h = size.height
     drawArc(c, 180f, 180f, true, Offset(w * .1f, h * .32f), CSize(w * .8f, h * .8f))
@@ -210,6 +228,7 @@ var pickerOn by mutableStateOf(false)
     drawLine(c, Offset(w * .7f, h * .34f), Offset(w * .8f, h * .14f), s.width, StrokeCap.Round)
 }
 
+// Pana paubos, i-download na
 @Composable fun DownloadIcon(c: Color, s: Dp = 22.dp) = Canvas(Modifier.size(s)) {
     val w = size.width; val h = size.height; val sw = size.width * 0.1f
     drawLine(c, Offset(w * .5f, h * .12f), Offset(w * .5f, h * .62f), sw, StrokeCap.Round)
@@ -218,11 +237,12 @@ var pickerOn by mutableStateOf(false)
     drawLine(c, Offset(w * .2f, h * .82f), Offset(w * .8f, h * .82f), sw, StrokeCap.Round)
 }
 
+// Matag kahon, usa ka file
 @Composable fun Cell(p: Pick, on: Boolean, tog: (Pick) -> Unit) {
     val app = p.tab == 2
     val sizeTxt = remember(p.size) { fmt(p.size).replace(" ", "") }
     val label = remember(p.name, app) { if (app) p.name.removeSuffix(".apk") else p.name }
-    // One spring drives the dim overlay and the check badge, both drawn (not composed), so selecting never builds extra nodes.
+    // Usa ka spring, daghan trabaho
     val sel = animateFloatAsState(if (on) 1f else 0f, spring(.6f, 500f), label = "sel")
     val corner = if (app) 15.dp else 8.dp
     Column(Modifier.padding(vertical = 8.dp, horizontal = 2.dp).bounce { tog(p) }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -247,6 +267,7 @@ var pickerOn by mutableStateOf(false)
 }
 
 /** Picker UI state, owned by the parent screen so it survives going Next -> Back (tab, search, collapsed groups). */
+// Kahimtang sa picker, bay
 class PkState {
     var tab by mutableIntStateOf(3)
     var q by mutableStateOf("")
@@ -254,6 +275,7 @@ class PkState {
     val collapsed = mutableStateListOf<String>()
 }
 
+// Pili-a ang imong kapalaran
 @Composable fun PickerS(picks: List<Pick>, setPicks: (List<Pick>) -> Unit, next: () -> Unit, close: () -> Unit, ps: PkState = remember { PkState() }) {
     val ctx = LocalContext.current
     DisposableEffect(Unit) { pickerOn = true; onDispose { pickerOn = false } }
@@ -261,15 +283,15 @@ class PkState {
     var tab by ps::tab; var q by ps::q; var searching by ps::searching
     var tick by remember { mutableIntStateOf(0) }
     val collapsed = ps.collapsed
-    // Back closes the search box first, then leaves the picker.
+    // Sirad-i una ang search
     BackHandler(enabled = searching) { searching = false; q = "" }
     val fr = remember { FocusRequester() }
     LaunchedEffect(searching) { if (searching) fr.requestFocus() }
     val t = tick
-    // Let the open animation finish before loading thousands of items; otherwise the first frames stutter.
+    // Hulat, libo-libo ang i-load
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(380); settled = true }
-    // Header, tabs and buttons appear first; the grid is composed a couple of frames later so no single frame has to do it all.
+    // Hinay-hinay lang, ayaw og lag
     var gridOn by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; gridOn = true }
     val ok = tab !in listOf(1, 3, 4) || perms(tab).all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
@@ -277,9 +299,9 @@ class PkState {
     val sys = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { l ->
         setPicks(picks + l.map { u -> val i = Net.info(ctx, u); Pick(u.toString(), u, i.first, i.second, 0) }.filter { n -> picks.none { it.key == n.key } })
     }
-    // null = still loading (show the spinner), empty = loaded but nothing there
-    // Cached list shows instantly; a fresh load runs after the animation and only changes the screen if something is different.
-    // The result is tagged with its tab, so switching tabs can never show the previous tab's list (or "Nothing here yet") while the new one loads.
+    // Null, nag-load pa, hulat
+    // Cache una, fresh pagkahuman
+    // Ayaw og sagol, matag tab
     val res by produceState<Pair<Int, List<Pick>>?>(null, tab, ok, t, settled) {
         if (!ok || tab == 0) return@produceState
         if (PkCache.lists[tab] == null && !settled) return@produceState
@@ -299,7 +321,7 @@ class PkState {
     val allShown = shown.isNotEmpty() && shown.all { it.key in sel }
 
     Column(Modifier.fillMaxSize()) {
-        // Header: back, title (or search field), search
+        // Header: balik, titulo, pangita
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).bounce(close), Alignment.Center) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = txt) }
             if (searching) TextField(q, { q = it }, Modifier.weight(1f).focusRequester(fr), singleLine = true, placeholder = { Text("Search", color = mt) },
@@ -309,7 +331,7 @@ class PkState {
             else Text("Select Files", Modifier.weight(1f).padding(start = 2.dp), fontSize = 20.sp, fontWeight = FontWeight.Medium, color = txt)
             Box(Modifier.size(56.dp).bounce { searching = !searching; if (!searching) q = "" }, Alignment.Center) { Icon(Icons.Filled.Search, "Search", tint = txt) }
         }
-        // Tabs: 80dp each, scrollable, blue underline on the selected one
+        // Tabs: asul ang pinili, bay
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             TABS.forEachIndexed { i, l ->
                 val sel = tab == i
@@ -364,7 +386,7 @@ class PkState {
                     }
                 }
             }
-            // Floating count pill: robot + count on the blue half, tap the dark half to select / clear everything shown
+            // Lumulutaw nga counter, i-tap ra
             val showPill = ok && tab != 0 && shown.isNotEmpty()
             val ps by animateFloatAsState(if (showPill) 1f else 0f, spring(.6f, 300f), label = "pill")
             if (ps > 0.01f) {
@@ -403,6 +425,7 @@ class PkState {
 }
 
 /** Two opposite arrows (up on the left, down on the right): sent and received files. */
+// Icon sa pagbalhin, simple
 @Composable fun TransferIcon(c: Color, s: Dp = 24.dp) = Canvas(Modifier.size(s)) {
     val w = size.width; val h = size.height; val sw = w * 0.1f
     fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(c, Offset(w * x1, h * y1), Offset(w * x2, h * y2), sw, StrokeCap.Round)
@@ -410,6 +433,7 @@ class PkState {
     line(.69f, .16f, .69f, .84f); line(.69f, .84f, .51f, .66f); line(.69f, .84f, .87f, .66f)
 }
 
+// Icon sa folder, simple lang
 @Composable fun FolderIcon(c: Color, s: Dp = 24.dp) = Canvas(Modifier.size(s)) {
     val w = size.width; val h = size.height
     drawRoundRect(c, Offset(w * .08f, h * .16f), CSize(w * .4f, h * .22f), CornerRadius(w * .06f))

@@ -82,13 +82,15 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+// Mga kolor sa kinabuhi
 val Navy = Color(0xFF161616); val Sky = Color(0xFF2B84D8); val Ink0 = Color.White
-@Composable fun dk() = false   // always white, like the Recordify look
+@Composable fun dk() = false   // Puti ra, ayaw og dark
 @Composable fun bg() = Color.White
 @Composable fun card() = Color(0xFFF1F1F3)
 @Composable fun ink() = Color(0xFF151515)
 val mute = Color(0xFF8E8E93)
 
+// Ang pultahan sa app
 class MainActivity : ComponentActivity() {
     private lateinit var st: Store
     private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { st.node.start(); if (st.node.hasPerms() && wantFix) fixNearby() }
@@ -133,15 +135,17 @@ class MainActivity : ComponentActivity() {
         st = Store(this); st.node = Node(this, st); st.askPerms = { requestNearby() }; st.fix = { fixNearby() }
         setContent { App(st) }
     }
-    // Visible = discoverable. Nothing to tap on the receiving phone: just have Tyshare open.
+    // Ablihi lang, makit-an na ka
     override fun onStart() { super.onStart(); if (st.onb) requestNearby() }
     override fun onStop() { super.onStop(); st.node.pause() }
     override fun onDestroy() { super.onDestroy(); st.node.stop() }
 }
 
 /** Remembers where each tappable element is on screen, so its sheet can grow out of (and shrink back into) it. */
+// Mapa sa mga kahon
 class Mo(val reg: MutableMap<String, Rect>)
 
+// Morph na, parang Transformers
 @Composable fun Modifier.morph(m: Mo, key: String): Modifier =
     this.onGloballyPositioned { m.reg[key] = it.boundsInWindow() }
 
@@ -152,6 +156,7 @@ class Mo(val reg: MutableMap<String, Rect>)
  * - Interruptible: reversing mid-flight keeps the current position and velocity.
  * - Nothing is read during composition while it runs: it only invalidates layout/draw, so the picker grid is not recomposed per frame.
  */
+// Ang lawas sa app
 @Composable fun Shell(st: Store) {
     val reg = remember { HashMap<String, Rect>() }
     val m = remember { Mo(reg) }
@@ -162,7 +167,7 @@ class Mo(val reg: MutableMap<String, Rect>)
     var live by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val appCtx = LocalContext.current
-    // Warm the photo list in the background so the picker opens with content already there.
+    // Pa-init una ang litrato
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(600)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { warmPicker(appCtx) }
@@ -171,8 +176,8 @@ class Mo(val reg: MutableMap<String, Rect>)
         from = (reg["${s.key}:${s.id}"] ?: reg[s.key])?.translate(-shell.x, -shell.y)
         live = false
         sheet = s
-        // The heavy part of the screen (picker grid, lists) is only composed once the morph has essentially finished.
-        // Composing it earlier froze the animation for a few frames ("stops and continues").
+        // Hulat, ayaw pagdali kaayo
+        // Dati nag-lag, karon smooth
         scope.launch { p.animateTo(1f, spring(0.88f, 320f)) { if (!live && value > .97f) live = true }; live = true }
     }
     fun close() {
@@ -222,6 +227,7 @@ class Mo(val reg: MutableMap<String, Rect>)
 }
 
 /** Soft, wide drop shadow made of stacked translucent rounded rects: looks the same on every Android version (the built-in shadow colours get very faint on many phones). */
+// Landong, para pang-gwapo
 fun Modifier.softShadow(radius: Dp, color: Color = Color(0xFF0F1D33), spread: Dp = 20.dp, dy: Dp = 6.dp, strength: Float = .26f): Modifier = drawBehind {
     val n = 12
     for (i in 0 until n) {
@@ -232,6 +238,7 @@ fun Modifier.softShadow(radius: Dp, color: Color = Color(0xFF0F1D33), spread: Dp
     }
 }
 
+// Tap, tapos mo-bounce, sus
 @Composable fun Modifier.bounce(onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }; val p by src.collectIsPressedAsState()
     val dn by animateFloatAsState(if (p) 1f else 0f, spring(.45f, 500f), label = "b")
@@ -243,6 +250,7 @@ fun Modifier.softShadow(radius: Dp, color: Color = Color(0xFF0F1D33), spread: Dp
 }
 
 /** Source Sans 3: Regular for body text, Bold for every bold weight (SemiBold and up resolve to Bold). */
+// Letra nga gwapo kaayo
 val AppFont = FontFamily(Font(R.font.sourcesans3_regular, FontWeight.Normal), Font(R.font.sourcesans3_bold, FontWeight.Bold))
 fun appTypography(): Typography {
     val t = Typography()
@@ -254,6 +262,7 @@ fun appTypography(): Typography {
         labelLarge = t.labelLarge.copy(fontFamily = AppFont), labelMedium = t.labelMedium.copy(fontFamily = AppFont), labelSmall = t.labelSmall.copy(fontFamily = AppFont))
 }
 
+// Dinhi nagsugod ang kabuang
 @Composable fun App(st: Store) {
     MaterialTheme(colorScheme = lightColorScheme(primary = Sky), typography = appTypography()) {
         CompositionLocalProvider(LocalContentColor provides ink()) {
@@ -276,6 +285,7 @@ fun appTypography(): Typography {
     }
 }
 
+// Welcome, bag-o ka diri?
 @Composable fun Onboarding(go: () -> Unit) {
     val t = rememberInfiniteTransition(label = "f")
     val y by t.animateFloat(-14f, 14f, infiniteRepeatable(tween(3200, easing = EaseInOut), RepeatMode.Reverse), label = "y")
@@ -293,8 +303,10 @@ fun appTypography(): Typography {
 val tabs = listOf("Home", "Transfers", "Name")
 val Line = Color(0xFFE7E7EA); val Gold = Color(0xFFFFD27A)
 fun gb(b: Long) = "%.1f".format(b / 1073741824.0)
+// Puno na ba imong phone?
 fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirectory().path); (s.totalBytes - s.availableBytes) to s.totalBytes } catch (e: Exception) { 0L to 1L }
 
+// Bilog nga wala'y katapusan
 @Composable fun Ring(f: Float) = Canvas(Modifier.size(22.dp)) {
     val st = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round); val i = 1.5.dp.toPx()
     val sz = androidx.compose.ui.geometry.Size(size.width - i * 2, size.height - i * 2)
@@ -302,8 +314,10 @@ fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirect
     drawArc(Sky, -90f, 360f * f.coerceIn(0.03f, 1f), false, Offset(i, i), sz, style = st)
 }
 
+// Ulohan sa matag grupo
 @Composable fun Section(t: String) = Text(t, Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp), color = ink().copy(alpha = .55f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
 
+// Laray sa setting, hapsay
 @Composable fun SettingRow(ic: ImageVector, title: String, value: String, on: () -> Unit) =
     Row(Modifier.fillMaxWidth().bounce(on).padding(horizontal = 4.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(ic, null, Modifier.size(26.dp), tint = ink()); Spacer(Modifier.width(22.dp))
@@ -311,10 +325,11 @@ fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirect
         Text(value, color = Sky, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
     }
 
+// Papel nga eroplano, Telegram
 @Composable fun TelegramIcon(s: Dp = 32.dp) = Canvas(Modifier.size(s)) {
     val w = size.width; val h = size.height
     drawCircle(Color(0xFF2AABEE))
-    // Paper plane, drawn in the 32-unit box so it scales with the icon
+    // Eroplanong papel, gihimo sa kamot
     fun x(v: Float) = v / 32f * w
     fun y(v: Float) = v / 32f * h
     val plane = androidx.compose.ui.graphics.Path().apply {
@@ -332,13 +347,14 @@ fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirect
     drawPath(plane, Color.White)
 }
 
+// Ang pangunang pahina, bay
 @Composable fun Main(st: Store, m: Mo, open: (Sheet) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = tab != 0) { tab = 0 }
     val ctx = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // Home: name plus four small icons. Transfers and Device open their pages with a back arrow (system Back works too).
+            // Panimalay: ngalan ug mga icon
             Row(Modifier.fillMaxWidth().padding(start = if (tab == 0) 24.dp else 8.dp, end = 12.dp, top = 8.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tab != 0) {
                     Box(Modifier.size(44.dp).bounce { tab = 0 }, Alignment.Center) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
@@ -367,10 +383,11 @@ fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirect
     }
 }
 
+// Gamay nga litrato, cute
 @Composable fun Thumb(n: String, s: Dp = 46.dp, id: String? = null) {
     val ctx = LocalContext.current
     val isApp = n.endsWith(".apk", true) || n.endsWith(".apks", true) || n.endsWith(".xapk", true)
-    // Saved icon first; for older items with none saved, fall back to the installed app with the same name.
+    // Walay icon? Manghulam sa app
     val ic by produceState<androidx.compose.ui.graphics.ImageBitmap?>(if (isApp) AppIcons.forItem(ctx, n, id) else null, n, id) {
         if (isApp && value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppIcons.byLabel(ctx, n) }
     }
@@ -382,6 +399,7 @@ fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirect
     }
 }
 
+// Laray sa matag file
 @Composable fun ItemRow(i: Item, mod: Modifier = Modifier, onClick: () -> Unit) = Row(mod.fillMaxWidth().bounce(onClick).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Thumb(i.name, id = i.id); Spacer(Modifier.width(16.dp))
     Column(Modifier.weight(1f)) {
@@ -392,16 +410,20 @@ fun storage(): Pair<Long, Long> = try { val s = StatFs(Environment.getDataDirect
     Text(if (i.kind == "file") fmt(i.size) else i.kind, color = Sky, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
 }
 
+// Pahina nga blangko, pun-a
 @Composable fun Page(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 6.dp, 20.dp, 120.dp), content = content)
 
+// Walay sulod, tinuod gyud
 @Composable fun Empty(t: String) = Text(t, Modifier.padding(horizontal = 4.dp, vertical = 14.dp), color = mute, fontSize = 13.sp)
 
+// Lingin nga buton, pindota
 @Composable fun Round(label: String, mod: Modifier, on: () -> Unit, icon: @Composable () -> Unit) =
     Column(Modifier.bounce(on), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(62.dp).then(mod).clip(CircleShape).background(Sky), Alignment.Center) { icon() }
         Text(label, Modifier.padding(top = 8.dp), fontSize = 14.sp)
     }
 
+// Himan sa mga buluhaton
 @Composable fun Tool(label: String, c1: Color, c2: Color, on: () -> Unit, mod: Modifier = Modifier, icon: @Composable () -> Unit) =
     Column(Modifier.bounce(on), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(mod.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(c1, c2))), Alignment.Center) { icon() }
@@ -412,6 +434,7 @@ val HeroInk = Color(0xFF0F1D33); val Aqua = Color(0xFF7FD6FF)
 val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
 
 /** Round action button inside two thin halo rings (a nearby-signal look). The morph source is the inner circle. */
+// Dagkong buton, ayaw og hadlok
 @Composable private fun ActBtn(label: String, c: Color, mod: Modifier, on: () -> Unit, icon: @Composable () -> Unit) =
     Column(Modifier.bounce(on), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(96.dp), Alignment.Center) {
@@ -424,6 +447,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 
+// Singsing sa gigamit nga storage
 @Composable private fun UsageRing(f: Float) = Box(Modifier.size(60.dp), Alignment.Center) {
     Canvas(Modifier.matchParentSize()) {
         val w = 6.dp.toPx(); val i = w / 2
@@ -434,6 +458,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
 }
 
 /** Layered wave across the bottom, with radar arcs in the front layer. */
+// Balud nga dili basa
 @Composable private fun Wave() = Box(Modifier.fillMaxWidth().height(190.dp)) {
     Canvas(Modifier.matchParentSize()) {
         val sx = size.width / 390f; val sy = size.height / 190f
@@ -456,6 +481,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     Text("Send files to nearby phones", Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), color = Color.White.copy(alpha = .78f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 }
 
+// Balay, matam-is nga balay
 @Composable fun Home(st: Store, m: Mo, open: (Sheet) -> Unit, goTab: (Int) -> Unit) {
     val sto = remember { storage() }
     val frac = (sto.first.toFloat() / sto.second).coerceIn(0f, 1f)
@@ -500,6 +526,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     }
 }
 
+// Tanang gipadala ug nadawat
 @Composable fun Xfer(st: Store, m: Mo, open: (Sheet) -> Unit) = Page {
     val l = st.items.filter { it.from != "Tyshare" }.sortedByDescending { it.t }
     Section("Transfers")
@@ -507,6 +534,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     l.forEach { i -> ItemRow(i, Modifier.morph(m, "item:${i.id}")) { open(Sheet("item", i.id)) } }
 }
 
+// Imong ngalan, ayaw ibaligya
 @Composable fun Acct(st: Store) = Page {
     Section("Name")
     OutlinedTextField(st.name, { st.name = it.take(24); st.save() }, Modifier.fillMaxWidth(), label = { Text("Your name (shown to nearby devices)") }, singleLine = true, shape = RoundedCornerShape(16.dp))
@@ -517,6 +545,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     SettingRow(Icons.Filled.Info, "Items", "${st.items.size}") {}
 }
 
+// Usa ka lakang sa tabang
 @Composable fun HelpStep(title: String, body: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 9.dp)) {
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -524,6 +553,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     }
 }
 
+// Tabang! Nawala ko, bay
 @Composable fun HelpTab() = Page {
     Section("How Tyshare works")
     Text("Tyshare sends files directly between nearby phones. You don’t need an account, internet or a shared Wi‑Fi network, just Bluetooth and Wi‑Fi turned on.", Modifier.padding(horizontal = 4.dp, vertical = 4.dp), fontSize = 15.sp)
@@ -542,13 +572,14 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     Text("Need more help? Tap the Telegram icon at the top.", Modifier.padding(horizontal = 4.dp, vertical = 4.dp), fontSize = 14.sp, color = mute)
 }
 
+// Ang sheet nga mo-slide
 @Composable fun SheetUI(st: Store, s: Sheet, m: Mo, live: Boolean, close: () -> Unit) {
     var picks by remember { mutableStateOf<List<Pick>>(emptyList()) }
     var ready by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<Peer?>(null) }
     val pk = remember { PkState().also { if (s.key == "send" && s.id == "files") it.tab = 0 } }
-    // One step back at a time: device search -> file picker (selection kept) -> home.
-    // While a transfer is running, back leaves the sheet as before.
+    // Usa-usa ra, ayaw og lukso
+    // Back lang, ayaw og kabalaka
     val stepBack = s.key == "send" && ready && target == null
     val back: () -> Unit = { if (stepBack) { ready = false } else { close() } }
     BackHandler(onBack = back)
@@ -580,12 +611,14 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     }
 }
 
+// Buton, pindota kung kaya
 @Composable fun Btn(t: String, c: Color = Navy, f: Color = Color.White, on: () -> Unit, en: Boolean = true) =
     Box(Modifier.fillMaxWidth().height(50.dp).graphicsLayer { alpha = if (en) 1f else .4f }.then(if (en) Modifier.bounce(on) else Modifier).clip(RoundedCornerShape(25.dp)).background(c), Alignment.Center) {
         Text(t, fontWeight = FontWeight.Bold, color = f)
     }
 
 /** Nearby phones as a floating avatar on the radar. Pops in when found, bobs gently, taps like a button. */
+// Bula sa kauban, pop!
 @Composable private fun PeerBubble(p: Peer, n: Int, cnt: Int, onPick: ((Peer) -> Unit)?) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -605,6 +638,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
 }
 
 /** Radar: dashed orbits, a slow ping and a rotating sweep, you in the middle, nearby phones floating around you. */
+// Radar, pangita og higala
 @Composable fun Radar(label: String, peers: List<Peer>, onPick: ((Peer) -> Unit)?) {
     val t = rememberInfiniteTransition(label = "r")
     val k by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = LinearEasing)), label = "k")
@@ -643,6 +677,7 @@ private val TxInk = Color(0xFF14233D)
 private val TxMute = Color(0xFF5B6880)
 
 /** Soft tinted tile with the file's extension, so every row is recognisable at a glance. */
+// Unsa kining klase nga file?
 private fun kindOf(n: String): Triple<String, Color, Color> {
     val e = n.substringAfterLast('.', "").lowercase()
     val (fg, bg) = when (e) {
@@ -657,6 +692,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     return Triple(if (e.isEmpty()) "FILE" else e.take(4).uppercase(), fg, bg)
 }
 
+// Numero ug yunit, simple
 @Composable private fun Stat(value: String, unit: String, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
     Text(value, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
     Spacer(Modifier.width(6.dp))
@@ -666,6 +702,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     }
 }
 
+// Tile sa file, gwapo
 @Composable private fun FileTile(name: String) {
     val (tag, fg, bg) = kindOf(name)
     val ctx = LocalContext.current
@@ -683,6 +720,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
  *  3. the files as white cards: finished ones get a blue check, the running one its own progress bar and percent, the rest a queue marker.
  * Only the files around the current one are drawn, so a transfer with thousands of files stays smooth.
  */
+// Naglupad ang mga file
 @Composable fun TransferView(st: Store, sending: Boolean, peerName: String? = null, complete: Boolean = false) {
     val tx = st.tx
     val files = st.plan
@@ -696,7 +734,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     val cardShape = RoundedCornerShape(18.dp)
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(TxPanel).padding(14.dp)) {
-        // 1. Banner
+        // Una: ang banner, gwapo
         Box(Modifier.fillMaxWidth().height(88.dp).shadow(6.dp, bannerShape).clip(bannerShape).background(TxDeep)) {
             Box(Modifier.fillMaxSize().drawBehind {
                 val w = (size.width * f).coerceAtLeast(0f)
@@ -714,7 +752,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
                 }
             }
         }
-        // 2. Online line
+        // Ikaduha: unsa'y online karon
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(if (complete) (if (sending) "Sent to $peer" else "Received from $peer") else if (tx != null) "$peer is online" else (st.xfer?.second ?: "Connecting to $peer"), fontSize = 13.sp, color = TxMute, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (!complete && tx != null && tx.bps > 0) {
@@ -729,7 +767,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
             val first = doneCount.coerceAtMost(files.size - 1)
             val from = (first - 1).coerceAtLeast(0)
             val to = minOf(files.size, from + 14)
-            // 3. Sender row + cards
+            // Ikatulo: ang magpadala ug cards
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(26.dp).clip(CircleShape).background(TxBlue), Alignment.Center) {
                     Text((if (sending) st.name else peer).take(1).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -768,6 +806,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     }
 }
 
+// Pagpadala, hinay-hinay lang, bay
 @Composable fun SendS(st: Store, picks: List<Pick>, setPicks: (List<Pick>) -> Unit, ready: Boolean, go: () -> Unit, close: () -> Unit, target: Peer?, setTarget: (Peer?) -> Unit, pk: PkState, again: () -> Unit) {
     val ctx = LocalContext.current
     var status by remember { mutableStateOf("") }
@@ -784,9 +823,9 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
         if (e == null) { infos.forEach { val nid = UUID.randomUUID().toString(); AppIcons.saveFor(ctx, nid, it.first); st.add(Item(nid, it.first.substringAfterLast('/'), it.second, "file", "Sent", System.currentTimeMillis())) }; finished = true } else { ctx.say(e); status = e; setTarget(null) }
     }
     DisposableEffect(Unit) { onDispose { if (st.xfer?.second?.startsWith("Receiving") != true) st.xfer = null } }
-    // Look for nearby phones only while the radar is showing.
+    // Radar lang, wala'y stalker
     DisposableEffect(ready) { if (ready) st.node.discover(true); onDispose { if (ready) st.node.discover(false) } }
-    // 0 = pick files, 1 = find a phone, 2 = transfer. Each step slides and fades into the next (and back) instead of swapping.
+    // Usa, duha, tulo, lakaw!
     val stage = if (!ready) 0 else if (target == null) 1 else 2
     AnimatedContent(stage, Modifier.fillMaxSize(), transitionSpec = {
         val fwd = targetState > initialState
@@ -807,7 +846,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
             }
         } else {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(TxPanel).padding(14.dp)) {
-                // What you are about to send
+                // Ang imong ipadala, tan-awa
                 val shownPicks = picks.take(3)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Box(Modifier.height(40.dp).width((40 + 16 * (shownPicks.size - 1).coerceAtLeast(0)).dp)) {
@@ -822,7 +861,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
                     }
                 }
                 Radar(st.name, peers, pickPeer)
-                // Organised list of the same phones
+                // Hapsay nga lista sa telepono
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("NEARBY", Modifier.weight(1f), color = TxMute, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(if (peers.isEmpty()) "searching…" else "${peers.size} found", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TxBlue)
@@ -859,9 +898,10 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     }
 }
 
+// Pagdawat, ablihi ang kamot
 @Composable fun RecvS(st: Store, close: () -> Unit) {
     val x = st.xfer?.takeIf { it.second.startsWith("Receiving") }
-    // Only a transfer that finishes while this screen is open gets the finished view.
+    // Dinhi ra ang celebration, bay
     LaunchedEffect(Unit) { st.recvDone = null }
     val who = st.recvDone
     if (x != null) TransferView(st, false)
@@ -882,6 +922,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     }
 }
 
+// Chismis sa usa ka file
 @Composable fun ItemS(st: Store, id: String, close: () -> Unit) {
     val ctx = LocalContext.current; val f = st.file(id)
     val i = st.items.firstOrNull { it.id == id }

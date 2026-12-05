@@ -15,10 +15,11 @@ import java.io.File
  * Sender: reads it from the installed app and ships a small PNG inside the transfer manifest.
  * Receiver: keeps that PNG, so the app shows its own logo while receiving and in the Transfers list afterwards.
  */
+// Tigom sa mga icon, bay
 object AppIcons {
-    val pkg = HashMap<String, String>()      // file name -> package name (sender side)
-    val bmp = HashMap<String, Bitmap>()      // file name -> icon
-    lateinit var dir: File                   // saved icons, one <itemId>.png per item
+    val pkg = HashMap<String, String>()      // Ngalan paingon sa package
+    val bmp = HashMap<String, Bitmap>()      // Ngalan paingon sa icon
+    lateinit var dir: File                   // Tipigan sa mga icon
 
     private fun fromPkg(ctx: Context, p: String): Bitmap? = try { ctx.packageManager.getApplicationIcon(p).toBitmap(96, 96) } catch (e: Exception) { null }
 

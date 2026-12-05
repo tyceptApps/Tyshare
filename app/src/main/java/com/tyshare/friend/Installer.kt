@@ -18,6 +18,7 @@ import java.util.zip.ZipInputStream
  * Apps with split APKs are sent as one .apks bundle, and Android's normal installer can't open that,
  * so we hand every APK inside it to the system PackageInstaller in a single session.
  */
+// Install lang, ayaw pangutana
 object Installer {
     private const val ACT = "com.tyshare.friend.INSTALL_RESULT"
     private var listening = false

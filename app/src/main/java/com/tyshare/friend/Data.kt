@@ -26,19 +26,25 @@ import java.util.concurrent.ConcurrentHashMap
 private const val SVC = "com.tyshare.friend"
 private const val BATCH = 64
 const val HINT = "Turn on Bluetooth and Wi‑Fi (they don’t need to be connected to anything)."
+// Pa-gwapa sa numero sa size
 fun fmt(b: Long) = when {
     b >= 1073741824L -> "%.2f GB".format(b / 1073741824.0)
     b >= 1048576L -> "%.1f MB".format(b / 1048576.0)
     b >= 1024L -> "${b / 1024} KB"
     else -> "$b B"
 }
+// Toast, pero dili kan-on
 fun Context.say(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
+// Matag file, usa ka item
 data class Item(val id: String, val name: String, val size: Long, val kind: String, val from: String, val t: Long, val link: String? = null)
+// Pahina nga mo-slide pataas
 data class Sheet(val key: String, val id: String = "")
 /** Live numbers for the transfer screen: bytes done, total, bytes per second, and who we are talking to. */
+// Kapaspas sa padala, tan-awa
 class Tx(val sent: Long, val total: Long, val bps: Long, val peer: String)
 
+// Bodega sa mga setting
 class Store(ctx: Context) {
     private val p = ctx.getSharedPreferences("bs", 0)
     val dir = File(ctx.filesDir, "items").apply { mkdirs() }
@@ -47,14 +53,14 @@ class Store(ctx: Context) {
     /** The phone's own name (what you set in Settings > About phone > Device name), or its model. */
     val defaultName: String = (try { android.provider.Settings.Global.getString(ctx.contentResolver, "device_name") } catch (e: Exception) { null })
         ?.takeIf { it.isNotBlank() }?.take(24) ?: Build.MODEL.take(24)
-    // "Florian" was the old built-in default, so treat it as "never set" and use the phone's name instead.
+    // Adios Florian, salamat sa tanan
     var name by mutableStateOf(p.getString("name", null)?.takeIf { it.isNotBlank() && it != "Florian" }?.take(24) ?: defaultName)
     var onb by mutableStateOf(p.getBoolean("onb", false))
     var xfer by mutableStateOf<Pair<Float, String>?>(null)
     var tx by mutableStateOf<Tx?>(null)
     /** Name of the phone we just finished receiving from (null = nothing finished). Drives the "Received" screen. */
     var recvDone by mutableStateOf<String?>(null)
-    var plan by mutableStateOf<List<Pair<String, Long>>>(emptyList())   // files in the transfer that is running
+    var plan by mutableStateOf<List<Pair<String, Long>>>(emptyList())   // Mga pasahero sa transfer
     lateinit var node: Node
     var askPerms: () -> Unit = {}
     var fix: () -> Unit = {}
@@ -77,6 +83,7 @@ class Store(ctx: Context) {
     }
 }
 
+// Tulay sa duha ka telepono
 object Net {
     fun info(ctx: Context, u: Uri): Pair<String, Long> {
         var n = "file"; var sz = 0L
@@ -92,6 +99,7 @@ object Net {
 }
 
 /** Runtime permissions Nearby Connections needs on this Android version. */
+// Mga permiso, ayaw og reklamo
 fun nearbyPerms(): Array<String> = when {
     Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.NEARBY_WIFI_DEVICES)
     Build.VERSION.SDK_INT >= 31 -> arrayOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -99,7 +107,9 @@ fun nearbyPerms(): Array<String> = when {
     else -> arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
 }
 
+// Ang kauban nga telepono
 class Peer(val id: String, val alias: String)
+// Dunay moabot, andam na?
 class Incoming(val alias: String, val files: List<Pair<String, Long>>, val total: Long, val code: String = "") { val ok = CompletableDeferred<Boolean>() }
 
 /**
@@ -113,6 +123,7 @@ class Incoming(val alias: String, val files: List<Pair<String, Long>>, val total
  * then per batch of files: sender -> {"t":"b","a":firstIndex,"i":[payloadIds]} immediately followed by the file payloads (no ack; the receiver parks early finishers).
  * Files go in small batches so we never hold thousands of file descriptors open at once.
  */
+// Mao ni ang utok
 class Node(val ctx: Context, val st: Store) {
     private val conn = Nearby.getConnectionsClient(ctx.applicationContext)
     private val strat = Strategy.P2P_POINT_TO_POINT
@@ -122,7 +133,7 @@ class Node(val ctx: Context, val st: Store) {
     var status by mutableStateOf("")
 
     private var running = false
-    private var want = false            // the Send screen is open and wants to discover
+    private var want = false            // Single pa, nangita og match
     private val names = ConcurrentHashMap<String, String>()
     private val codes = ConcurrentHashMap<String, String>()
     private val filePayloads = ConcurrentHashMap<Long, Payload>()
@@ -157,7 +168,7 @@ class Node(val ctx: Context, val st: Store) {
     }
 
     private fun advertise() {
-        conn.stopAdvertising()   // restart so a renamed device shows its new name
+        conn.stopAdvertising()   // Bag-ong ngalan, bag-ong ako
         conn.startAdvertising(st.name.ifBlank { st.defaultName }, SVC, life, AdvertisingOptions.Builder().setStrategy(strat).build())
             .addOnSuccessListener { status = "" }.addOnFailureListener { problem(it) }
     }
@@ -179,7 +190,7 @@ class Node(val ctx: Context, val st: Store) {
             @Suppress("DEPRECATION") val code = info.authenticationToken
             codes[ep] = code
             out?.takeIf { it.peer.id == ep }?.code = code
-            conn.acceptConnection(ep, pay)   // the transfer itself still needs the receiver to tap Accept
+            conn.acceptConnection(ep, pay)   // Hulat sa Accept, ayaw pugos
         }
         override fun onConnectionResult(ep: String, r: ConnectionResolution) {
             val o = out?.takeIf { it.peer.id == ep } ?: return
@@ -226,13 +237,13 @@ class Node(val ctx: Context, val st: Store) {
                 val a = j.getInt("a"); val ids = j.getJSONArray("i")
                 for (k in 0 until ids.length()) {
                     val id = ids.getLong(k); r.map[id] = a + k
-                    if (r.parked.remove(id)) scope.launch { save(r, id) }   // finished before its name arrived
+                    if (r.parked.remove(id)) scope.launch { save(r, id) }   // Nauna ang file, wala'y ngalan
                 }
             }
         }
     }
 
-    // ---------------- receiving ----------------
+    // ---- Dawata na, libre ----
 
     private suspend fun onManifest(ep: String, text: String) {
         val a = JSONArray(text)
@@ -269,7 +280,7 @@ class Node(val ctx: Context, val st: Store) {
                 PayloadTransferUpdate.Status.SUCCESS -> {
                     got[u.payloadId] = u.bytesTransferred; progress()
                     if (map.containsKey(u.payloadId)) scope.launch { save(this@In, u.payloadId) } else parked.add(u.payloadId)
-                    if (map.containsKey(u.payloadId) && parked.remove(u.payloadId)) scope.launch { save(this@In, u.payloadId) }   // name arrived in between
+                    if (map.containsKey(u.payloadId) && parked.remove(u.payloadId)) scope.launch { save(this@In, u.payloadId) }   // Ulahi ang ngalan, nakaabot gihapon
                 }
                 PayloadTransferUpdate.Status.FAILURE, PayloadTransferUpdate.Status.CANCELED -> { if (inn === this) inn = null; st.xfer = null; conn.disconnectFromEndpoint(ep) }
             }
@@ -288,9 +299,9 @@ class Node(val ctx: Context, val st: Store) {
             val f = p.asFile()!!
             val fid = UUID.randomUUID().toString()
             AppIcons.saveFor(ctx, fid, full)
-            // Game data goes to Android/obb/<package> when this phone allows it, otherwise to Download/Tyshare/<package>.
+            // Game data, padung sa obb
             val pub = if (isObb) obbOut(parts[1], name) else publicOut(name)
-            val keep = !isObb || pub == null    // normal files keep an in-app copy; game data is not duplicated
+            val keep = !isObb || pub == null    // Ayaw i-duplicate, dako kaayo
             try {
                 ParcelFileDescriptor.AutoCloseInputStream(f.asParcelFileDescriptor()).use { i ->
                     val o = if (keep) FileOutputStream(st.file(fid)) else null
@@ -301,7 +312,7 @@ class Node(val ctx: Context, val st: Store) {
                 }
             } finally { try { pub?.close() } catch (e: Exception) { } }
             st.add(Item(fid, name, if (keep) st.file(fid).length() else r.files[idx].second, "file", "Received", System.currentTimeMillis()))
-            // Nearby parks its own copy in Downloads/Nearby; we already have ours, so tidy it up.
+            // Limpyohi ang kalat sa Nearby
             try { f.asUri()?.let { ctx.contentResolver.delete(it, null, null) } } catch (e: Exception) { }
             try { f.asJavaFile()?.delete() } catch (e: Exception) { }
         } catch (e: Exception) { }
@@ -326,13 +337,13 @@ class Node(val ctx: Context, val st: Store) {
         } catch (e: Exception) { null }
     }
 
-    // ---------------- sending ----------------
+    // ---- Ipadala na, dali ----
 
     private inner class Out(val peer: Peer, val count: Int, val total: Long, val on: (Float, String) -> Unit) {
         val connected = CompletableDeferred<Boolean>()
         val reply = CompletableDeferred<Boolean>()
         val closed = CompletableDeferred<Unit>()
-        val all = CompletableDeferred<String?>()          // null = every file went through
+        val all = CompletableDeferred<String?>()          // Null: swerte, nakaabot tanan
         @Volatile var error: String? = null
         @Volatile var code = ""
         @Volatile var t0 = System.currentTimeMillis()
@@ -386,8 +397,8 @@ class Node(val ctx: Context, val st: Store) {
             if (ok != true) return@withContext o.error ?: (if (ok == null) "${p.alias} didn’t answer" else "${p.alias} declined")
 
             o.t0 = System.currentTimeMillis()
-            // Pipelined: the next batch is queued while the previous one is still on the wire,
-            // so the link never sits idle between batches. Only ~2 batches of files are open at once.
+            // Pipeline: walay hulat-hulat, bay
+            // Duha ra ka batch, tipid
             val held = ArrayDeque<List<ParcelFileDescriptor>>()
             try {
                 var a = 0
@@ -417,7 +428,7 @@ class Node(val ctx: Context, val st: Store) {
         } finally {
             out = null
             if (good) {
-                // Let the receiver finish writing and hang up; force it after a minute.
+                // Hulat usa, dayon pugos
                 lingering = o
                 scope.launch {
                     withTimeoutOrNull(60000) { o.closed.await() }
