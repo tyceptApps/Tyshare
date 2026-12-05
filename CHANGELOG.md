@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- New accept prompt: a bottom card that springs up with the sender's avatar, a preview of the files, and big Decline and Accept buttons. The green dot beside "Visible as" is gone.
+- New Receive screen: a pulsing beacon around your phone's avatar, a green "Visible as" chip, and a QR ticket to scan.
+- New Send screen: a stack of your files on top, nearby phones as tappable avatars that pop in (skeleton circles while searching), and a **Scan QR code** button pinned at the bottom. Receive fits one screen too.
 - Smoother open and close animation for Details, Help and Receive: the content shows while the card grows instead of appearing after it, the wave background stays in Details.
 - The page behind a card no longer zooms out, so the wave and edges stay full-screen.
 - QR pairing: the Receive screen shows a QR code and the Send screen has a **Scan QR code** button that connects to that phone and starts sending.

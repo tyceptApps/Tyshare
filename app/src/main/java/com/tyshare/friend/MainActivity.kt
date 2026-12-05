@@ -271,18 +271,12 @@ fun appTypography(): Typography {
         CompositionLocalProvider(LocalContentColor provides ink()) {
             val outer = animateColorAsState(if (pickerOn) pkBg() else bg(), tween(300), label = "outer")
             Box(Modifier.fillMaxSize().drawBehind { drawRect(outer.value) }.systemBarsPadding()) {
-                st.node.incoming?.let { inc ->
-                    AlertDialog(onDismissRequest = { inc.ok.complete(false) },
-                        title = { Text("${inc.alias} wants to send you ${inc.files.size} file(s)") },
-                        text = { Text(inc.files.take(5).joinToString("\n") { it.first.substringAfterLast('/') } + (if (inc.files.size > 5) "\n…" else "") + "\n\n" + fmt(inc.total) + (if (inc.code.isNotEmpty()) "\nCode: ${inc.code} (same as on their screen)" else "")) },
-                        confirmButton = { TextButton({ inc.ok.complete(true) }) { Text("Accept") } },
-                        dismissButton = { TextButton({ inc.ok.complete(false) }) { Text("Decline") } })
-                }
                 AnimatedContent(st.onb, transitionSpec = { (fadeIn(tween(450, delayMillis = 150)) + scaleIn(tween(450, delayMillis = 150), .94f)) togetherWith fadeOut(tween(150)) }, label = "onb") { done ->
                     if (!done) Onboarding { st.onb = true; st.save(); st.askPerms() } else {
                         Shell(st)
                     }
                 }
+                st.node.incoming?.let { inc -> AcceptSheet(inc) }
             }
         }
     }
@@ -643,11 +637,11 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
 
 /** Radar: dashed orbits, a slow ping and a rotating sweep, you in the middle, nearby phones floating around you. */
 // Radar, pangita og higala
-@Composable fun Radar(label: String, peers: List<Peer>, onPick: ((Peer) -> Unit)?) {
+@Composable fun Radar(label: String, peers: List<Peer>, onPick: ((Peer) -> Unit)?, ht: Dp = 330.dp) {
     val t = rememberInfiniteTransition(label = "r")
     val k by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = LinearEasing)), label = "k")
     val sw by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "sw")
-    Box(Modifier.fillMaxWidth().height(330.dp), Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(ht), Alignment.Center) {
         Spacer(Modifier.fillMaxSize().drawWithCache {
             val c = Offset(size.width / 2f, size.height / 2f); val maxR = minOf(size.width, size.height) / 2f
             val ring = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
@@ -852,7 +846,8 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     val pickPeer: ((Peer) -> Unit)? = if (target == null) ({ p: Peer -> setTarget(p) }) else null
     val match = if (scanTag.isNotEmpty()) peers.firstOrNull { it.tag == scanTag } else null
     LaunchedEffect(match?.id) { if (match != null && target == null) { scanTag = ""; setTarget(match) } }
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = if (sg == 1) 104.dp else 0.dp)) {
         if (sg == 2) {
             TransferView(st, true, target?.alias, finished)
             if (finished) {
@@ -862,51 +857,35 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
                 Btn("Done", card(), ink(), { close() })
             }
         } else {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(TxPanel).padding(14.dp)) {
-                // Ang imong ipadala, tan-awa
-                val shownPicks = picks.take(3)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Box(Modifier.height(40.dp).width((40 + 16 * (shownPicks.size - 1).coerceAtLeast(0)).dp)) {
-                        shownPicks.forEachIndexed { n, p ->
-                            Box(Modifier.offset((n * 16).dp).size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color.White).padding(2.dp)) { Media(p, Modifier.fillMaxSize(), 11.dp) }
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("${picks.size} file${if (picks.size == 1) "" else "s"} ready", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TxInk)
-                        Text(fmt(picks.sumOf { it.size }), fontSize = 12.sp, color = TxMute)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Mga file, hugpong-hugpong
+                val shown = picks.take(3)
+                Box(Modifier.fillMaxWidth().height(110.dp), Alignment.Center) {
+                    shown.indices.reversed().forEach { n ->
+                        val k = n - (shown.size - 1) / 2f
+                        Box(Modifier.offset(x = (k * 30f).dp).graphicsLayer { rotationZ = k * 9f }.size(70.dp).shadow(8.dp, RoundedCornerShape(19.dp)).clip(RoundedCornerShape(19.dp)).background(Color.White).padding(3.dp)) { Media(shown[n], Modifier.fillMaxSize(), 16.dp) }
                     }
                 }
-                Radar(st.name, peers, pickPeer)
-                // Hapsay nga lista sa telepono
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("NEARBY", Modifier.weight(1f), color = TxMute, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(if (peers.isEmpty()) "searching…" else "${peers.size} found", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TxBlue)
+                Text("${picks.size} file${if (picks.size == 1) "" else "s"} · ${fmt(picks.sumOf { it.size })}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TxInk)
+                Text("Choose a phone to send to", fontSize = 13.sp, color = TxMute)
+                Spacer(Modifier.height(28.dp))
+                val pulse by rememberInfiniteTransition(label = "dot").animateFloat(0.3f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "d")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nearby phones", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TxInk)
+                    Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse }.clip(CircleShape).background(TxBlue))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (peers.isEmpty()) "Searching" else "${peers.size} found", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TxBlue)
                 }
-                val cardShape = RoundedCornerShape(18.dp)
+                Spacer(Modifier.height(18.dp))
                 if (peers.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().shadow(2.dp, cardShape).clip(cardShape).background(Color.White).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Looking for nearby phones", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TxInk)
-                        Text("1  Open Tyshare on the other phone", fontSize = 13.sp, color = TxMute)
-                        Text("2  Keep Bluetooth and Wi‑Fi on", fontSize = 13.sp, color = TxMute)
-                        Text("3  Bring the phones close together", fontSize = 13.sp, color = TxMute)
-                    }
-                } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    peers.forEach { p ->
-                        Row(Modifier.fillMaxWidth().shadow(2.dp, cardShape).clip(cardShape).background(Color.White).bounce { setTarget(p) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE3EEFB)), Alignment.Center) { Text(p.alias.take(1).uppercase(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = TxBlue) }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(p.alias, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TxInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Tap to send", fontSize = 12.sp, color = TxMute)
-                            }
-                            Text("Send", Modifier.clip(CircleShape).background(TxBlue).padding(horizontal = 16.dp, vertical = 7.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { repeat(3) { PhoneSkeleton(it) } }
+                    Text("Open Tyshare on the other phone and keep Bluetooth and Wi‑Fi on.", Modifier.padding(top = 20.dp, start = 24.dp, end = 24.dp), fontSize = 13.sp, color = TxMute, textAlign = TextAlign.Center)
+                } else peers.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { PhoneTile(it, pickPeer) }
+                        repeat(3 - row.size) { Spacer(Modifier.width(86.dp)) }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Btn("Scan QR code", Sky, Color.White, { scan() })
-                if (scanTag.isNotEmpty()) Text("Looking for the phone you scanned…", Modifier.padding(top = 8.dp).fillMaxWidth(), fontSize = 12.sp, color = TxMute, textAlign = TextAlign.Center)
                 if (st.node.status.isNotEmpty()) {
                     Text(st.node.status, Modifier.padding(vertical = 12.dp).fillMaxWidth(), fontSize = 13.sp, color = Color(0xFFC0262D), textAlign = TextAlign.Center)
                     Btn("Fix and try again", Sky, Color.White, { st.fix() })
@@ -914,7 +893,88 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
             }
         }
     }
+    // Pirmi sa ubos, bay
+    if (sg == 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, bg()))).padding(top = 30.dp, bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(31.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))).bounce { scan() }.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .2f)), Alignment.Center) {
+                // Tulo ka kuwadrado, QR na
+                Canvas(Modifier.size(22.dp)) {
+                    val u = size.width / 3f
+                    listOf(Offset(0f, 0f), Offset(2f * u, 0f), Offset(0f, 2f * u)).forEach { drawRoundRect(Color.White, it, androidx.compose.ui.geometry.Size(u * .9f, u * .9f), androidx.compose.ui.geometry.CornerRadius(u * .25f)) }
+                    drawRect(Color.White, Offset(2f * u, 2f * u), androidx.compose.ui.geometry.Size(u * .9f, u * .9f))
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Scan QR code", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(if (scanTag.isNotEmpty()) "Looking for the phone you scanned…" else "Fastest way to connect", fontSize = 11.sp, color = Color.White.copy(alpha = .78f))
+            }
+        }
     }
+    }
+    }
+    }
+}
+
+// Dunay moabot, ablihi ang pultahan
+@Composable fun BoxScope.AcceptSheet(inc: Incoming) {
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(0.8f, 320f)) }
+    BackHandler { inc.ok.complete(false) }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * 0.45f }.background(Color.Black).clickable(remember { MutableInteractionSource() }, null) { inc.ok.complete(false) })
+    val sh = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { translationY = (1f - enter.value) * size.height }.shadow(24.dp, sh).clip(sh).background(Color.White).padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))), Alignment.Center) {
+            Text(inc.alias.take(1).uppercase(), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(inc.alias, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = TxInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("wants to send you ${inc.files.size} file${if (inc.files.size == 1) "" else "s"} · ${fmt(inc.total)}", fontSize = 14.sp, color = TxMute, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(TxPanel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            inc.files.take(3).forEach { (path, size) ->
+                val fn = path.substringAfterLast('/')
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), Alignment.Center) { Text(fn.substringAfterLast('.', "").take(4).uppercase().ifEmpty { "FILE" }, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = TxBlue) }
+                    Spacer(Modifier.width(10.dp))
+                    Text(fn, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TxInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(8.dp))
+                    Text(fmt(size), fontSize = 12.sp, color = TxMute)
+                }
+            }
+            if (inc.files.size > 3) Text("+${inc.files.size - 3} more", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TxBlue)
+        }
+        if (inc.code.isNotEmpty()) Text("Code ${inc.code} · same as on their screen", Modifier.padding(top = 12.dp), fontSize = 12.sp, color = TxMute)
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f).height(54.dp).clip(CircleShape).background(Color(0xFFF1F1F3)).bounce { inc.ok.complete(false) }, Alignment.Center) { Text("Decline", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TxInk) }
+            Box(Modifier.weight(1.4f).height(54.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))).bounce { inc.ok.complete(true) }, Alignment.Center) { Text("Accept", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+        }
+    }
+}
+
+// Telepono nga mo-pop, tap
+@Composable fun PhoneTile(p: Peer, onPick: ((Peer) -> Unit)?) {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(p.id) { a.animateTo(1f, spring(0.55f, 320f)) }
+    val pal = listOf(Color(0xFF2B84D8) to Color(0xFF1F6FC1), Color(0xFF14B8A6) to Color(0xFF0E8A98), Color(0xFFF59E4B) to Color(0xFFE2703A), Color(0xFF8B7CF6) to Color(0xFF5B49D6))
+    val c = pal[(p.alias.hashCode() and 0x7fffffff) % pal.size]
+    Column(Modifier.width(86.dp).graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = a.value.coerceIn(0f, 1f) }.then(if (onPick != null) Modifier.bounce { onPick(p) } else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(76.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Brush.linearGradient(listOf(c.first, c.second))), Alignment.Center) {
+            Text(p.alias.take(1).uppercase(), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(p.alias, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TxInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Tap to send", fontSize = 11.sp, color = TxMute)
+    }
+}
+
+// Anino sa telepono, hulat
+@Composable fun PhoneSkeleton(i: Int) {
+    val a by rememberInfiniteTransition(label = "sk").animateFloat(0.25f, 0.7f, infiniteRepeatable(tween(900, delayMillis = i * 180), RepeatMode.Reverse), label = "a")
+    Column(Modifier.width(86.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(76.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(Color(0xFFDCE8F6)))
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.width(52.dp).height(10.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(Color(0xFFDCE8F6)))
     }
 }
 
@@ -947,13 +1007,31 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
         Spacer(Modifier.height(10.dp))
         Btn("Done", card(), ink(), { close() })
     } else {
-        Radar(st.name, emptyList(), null)
-        Text("Ready to receive", Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-        Text("Keep Tyshare open. When someone nearby sends you files, you’ll get a prompt to accept. No Wi‑Fi connection needed.", Modifier.padding(vertical = 10.dp).fillMaxWidth(), color = mute, fontSize = 12.sp, textAlign = TextAlign.Center)
-        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // QR code, i-scan lang
-            QrCode(st.node.qrPayload)
-            Text("Can’t find this phone? Scan this on the sender’s phone.", Modifier.padding(top = 8.dp), color = mute, fontSize = 12.sp, textAlign = TextAlign.Center)
+        // Beacon nga naghulat, kalma
+        val me = st.name.ifBlank { st.defaultName }
+        val ph = rememberInfiniteTransition(label = "beacon").animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "ph")
+        Box(Modifier.fillMaxWidth().height(210.dp), Alignment.Center) {
+            for (k in 0..2) Box(Modifier.size(104.dp).graphicsLayer {
+                val f = (ph.value + k / 3f) % 1f
+                scaleX = 1f + 1.2f * f; scaleY = 1f + 1.2f * f; alpha = (1f - f) * 0.2f
+            }.clip(CircleShape).background(TxBlue))
+            Box(Modifier.size(104.dp).shadow(14.dp, CircleShape).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))), Alignment.Center) {
+                Text(me.take(1).uppercase(), fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+        Box(Modifier.fillMaxWidth(), Alignment.Center) {
+            Row(Modifier.clip(CircleShape).background(Color(0xFFE9F6EF)).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Visible as $me", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF138A5B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text("Ready to receive", Modifier.padding(top = 14.dp).fillMaxWidth(), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text("Keep Tyshare open. You’ll get a prompt to accept.", Modifier.padding(top = 4.dp).fillMaxWidth(), color = mute, fontSize = 13.sp, textAlign = TextAlign.Center)
+        // Tiket sa koneksyon, i-scan
+        Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 12.dp).clip(RoundedCornerShape(28.dp)).background(TxPanel).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Scan to connect", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TxBlue)
+            Spacer(Modifier.height(10.dp))
+            QrCode(st.node.qrPayload, 140.dp)
+            Text("Tap Scan QR code on the sender’s phone.", Modifier.padding(top = 10.dp), color = TxMute, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
     if (st.node.status.isNotEmpty()) {
