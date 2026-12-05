@@ -1,14 +1,19 @@
 package com.tyshare.friend
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.zip.ZipInputStream
@@ -22,6 +27,16 @@ import java.util.zip.ZipInputStream
 object Installer {
     private const val ACT = "com.tyshare.friend.INSTALL_RESULT"
     private var listening = false
+    private var host: java.lang.ref.WeakReference<Activity?>? = null
+
+    // Unsa na nahitabo, bay
+    var status by mutableStateOf("")
+
+    private fun Context.findActivity(): Activity? {
+        var c: Context = this
+        while (c is ContextWrapper) { if (c is Activity) return c; c = c.baseContext }
+        return null
+    }
 
     fun canInstall(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
 
@@ -34,13 +49,20 @@ object Installer {
         listening = true
         ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+                val code = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)
+                when (code) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         @Suppress("DEPRECATION") val confirm = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                        try { c.startActivity(confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { c.say("Couldn’t open the installer") }
+                        if (confirm == null) { status = "Android didn’t give an install screen"; c.say(status); return }
+                        val a = host?.get()
+                        try {
+                            // Activity gamita, dili background
+                            if (a != null && !a.isFinishing) a.startActivity(confirm) else c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            status = ""
+                        } catch (e: Exception) { status = "Couldn’t open the installer: ${e.message}"; c.say(status) }
                     }
-                    PackageInstaller.STATUS_SUCCESS -> c.say("Installed")
-                    else -> c.say(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed")
+                    PackageInstaller.STATUS_SUCCESS -> { status = "Installed"; c.say("Installed") }
+                    else -> { val m = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed"; status = "$m (code $code)"; c.say(m) }
                 }
             }
         }, IntentFilter(ACT), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -49,6 +71,8 @@ object Installer {
     /** Blocking (copies the file): call from a background thread. Throws if the package can't be read. */
     fun install(ctx: Context, file: File, name: String) {
         val app = ctx.applicationContext
+        host = java.lang.ref.WeakReference(ctx.findActivity())
+        status = "Preparing, big apps take a moment…"
         val pi = app.packageManager.packageInstaller
         val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
         val s = pi.openSession(id)
@@ -71,8 +95,9 @@ object Installer {
             listen(app)
             val pend = PendingIntent.getBroadcast(app, id, Intent(ACT).setPackage(app.packageName), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
             s.commit(pend.intentSender)
+            status = "Waiting for Android’s install screen…"
         } catch (e: Exception) {
-            s.abandon(); throw e
+            status = "Couldn’t install: ${e.message}"; s.abandon(); throw e
         } finally { s.close() }
     }
 }

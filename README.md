@@ -26,12 +26,14 @@
 ## Overview
 
 Keep Bluetooth and Wi-Fi on, open Tyshare on both phones, and they find each
-other. Pick what you want to send, tap the other phone, and the receiver
+other. Pick what you want to send, tap the other phone (or tap **Scan QR code**
+and scan the code on the receiver's Receive screen), and the receiver
 accepts. Transfers go straight between the two devices.
 
 ## Features
 
 - Send photos, videos, music, documents, installed apps and game data (OBB)
+- Pair with a QR code: the receiver shows a code, the sender scans it and the send starts
 - Receiver approves every transfer, with live speed and progress
 - Works offline, with no account and no servers
 - Pipelined transfers that keep the link busy between files
@@ -80,6 +82,10 @@ Never commit keystores; they are already in `.gitignore`.
 | Query all packages | List installed apps so you can send them |
 | Install packages | Install APKs you receive, after you confirm |
 | Network access | Local transfers between the two phones |
+
+Scanning uses Google's code scanner, which runs inside Google Play services, so
+Tyshare itself needs no camera permission. The first scan may download the
+scanner module, which needs internet once.
 
 If you publish a fork on Google Play, "Query all packages" and "All files
 access" need a policy declaration there.

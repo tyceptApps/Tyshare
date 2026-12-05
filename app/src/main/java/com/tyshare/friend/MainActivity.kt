@@ -187,7 +187,8 @@ class Mo(val reg: MutableMap<String, Rect>)
         }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned { shell = it.positionInWindow() }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { val k = 1f - 0.04f * p.value.coerceIn(0f, 1f); scaleX = k; scaleY = k }) {
+        // Walay zoom, walay drama
+        Box(Modifier.fillMaxSize()) {
             Main(st, m) { open(it) }
         }
         val s = sheet
@@ -217,7 +218,9 @@ class Mo(val reg: MutableMap<String, Rect>)
                     .drawBehind { drawRect(lerpColor(tint0, base, (p.value / .3f).coerceIn(0f, 1f))) },
                     Alignment.Center) {
                     Box(Modifier.requiredSize(with(d) { w.toDp() }, with(d) { h.toDp() })
-                        .graphicsLayer { alpha = ((p.value - .15f) / .4f).coerceIn(0f, 1f); compositingStrategy = CompositingStrategy.ModulateAlpha }) {
+                        .graphicsLayer { alpha = ((p.value - .04f) / .3f).coerceIn(0f, 1f); compositingStrategy = CompositingStrategy.ModulateAlpha }) {
+                        // Balud pud dinhi, parehas
+                        if (s.key == "item") Box(Modifier.align(Alignment.BottomCenter)) { Wave() }
                         SheetUI(st, s, m, live) { close() }
                     }
                 }
@@ -587,8 +590,9 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
     val title = mapOf("send" to "Send", "recv" to "Receive", "help" to "Help")[s.key] ?: "Details"
     val sbg = animateColorAsState(if (picking) pkBg() else bg(), tween(260), label = "sbg")
     val pad = animateDpAsState(if (picking) 0.dp else 16.dp, tween(260), label = "spad")
-    val bodyA = animateFloatAsState(if (live) 1f else 0f, tween(200), label = "body")
-    Column(Modifier.fillMaxSize().drawBehind { drawRect(sbg.value) }.layout { mea, c ->
+    // Ayaw na paghulat, gutom
+    val bodyA = animateFloatAsState(if (live || s.key != "send") 1f else 0f, tween(200), label = "body")
+    Column(Modifier.fillMaxSize().drawBehind { if (s.key == "send") drawRect(sbg.value) }.layout { mea, c ->
         val pp = pad.value.roundToPx()
         val pl = mea.measure(c.insetBy(-2 * pp, -2 * pp))
         layout(pl.width + 2 * pp, pl.height + 2 * pp) { pl.place(pp, pp) }
@@ -603,7 +607,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
             }
         }
         Box(Modifier.weight(1f).graphicsLayer { alpha = bodyA.value; compositingStrategy = CompositingStrategy.ModulateAlpha }) {
-            if (!live) Unit
+            if (!live && s.key == "send") Unit
             else if (s.key == "send") SendS(st, picks, { picks = it }, ready, { ready = true }, close, target, { target = it }, pk, { target = null; ready = false; picks = emptyList() })
             else if (s.key == "help") HelpTab()
             else Column(Modifier.verticalScroll(rememberScrollState())) { when (s.key) { "recv" -> RecvS(st, close); else -> ItemS(st, s.id, close) } }
@@ -722,6 +726,8 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
  */
 // Naglupad ang mga file
 @Composable fun TransferView(st: Store, sending: Boolean, peerName: String? = null, complete: Boolean = false) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }   // Ayaw og tulog, bay
     val tx = st.tx
     val files = st.plan
     val total = (tx?.total ?: files.sumOf { it.second }).coerceAtLeast(1L)
@@ -811,6 +817,15 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     val ctx = LocalContext.current
     var status by remember { mutableStateOf("") }
     var finished by remember { mutableStateOf(false) }
+    var scanTag by remember { mutableStateOf("") }
+    // Scan lang, ayaw og huna-huna
+    val scan: () -> Unit = {
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
+                .addOnSuccessListener { b -> val v = b.rawValue ?: ""; if (v.startsWith("tyshare:")) scanTag = v.removePrefix("tyshare:") else ctx.say("That isn’t a Tyshare QR code") }
+                .addOnFailureListener { e -> ctx.say("Couldn’t scan: ${e.message}") }
+        } catch (e: Exception) { ctx.say("Scanner isn’t available on this phone") }
+    }
     LaunchedEffect(target) {
         val p = target ?: return@LaunchedEffect
         status = "Preparing files…"
@@ -835,6 +850,8 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     if (sg == 0) { PickerS(picks, setPicks, go, close, pk) } else {
     val peers = st.node.peers.values.sortedBy { it.alias }
     val pickPeer: ((Peer) -> Unit)? = if (target == null) ({ p: Peer -> setTarget(p) }) else null
+    val match = if (scanTag.isNotEmpty()) peers.firstOrNull { it.tag == scanTag } else null
+    LaunchedEffect(match?.id) { if (match != null && target == null) { scanTag = ""; setTarget(match) } }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         if (sg == 2) {
             TransferView(st, true, target?.alias, finished)
@@ -887,6 +904,9 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                Btn("Scan QR code", Sky, Color.White, { scan() })
+                if (scanTag.isNotEmpty()) Text("Looking for the phone you scanned…", Modifier.padding(top = 8.dp).fillMaxWidth(), fontSize = 12.sp, color = TxMute, textAlign = TextAlign.Center)
                 if (st.node.status.isNotEmpty()) {
                     Text(st.node.status, Modifier.padding(vertical = 12.dp).fillMaxWidth(), fontSize = 13.sp, color = Color(0xFFC0262D), textAlign = TextAlign.Center)
                     Btn("Fix and try again", Sky, Color.White, { st.fix() })
@@ -898,8 +918,23 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     }
 }
 
+// Kuwadrado nga misteryo, i-scan
+@Composable fun QrCode(text: String, side: Dp = 180.dp) {
+    val bits = remember(text) { try { com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, mapOf(com.google.zxing.EncodeHintType.MARGIN to 0)) } catch (e: Exception) { null } }
+    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(14.dp)) {
+        Canvas(Modifier.size(side)) {
+            if (bits != null) {
+                val cell = size.width / bits.width
+                for (y in 0 until bits.height) for (x in 0 until bits.width) if (bits.get(x, y)) drawRect(Color(0xFF14233D), Offset(x * cell, y * cell), androidx.compose.ui.geometry.Size(cell + 0.6f, cell + 0.6f))
+            }
+        }
+    }
+}
+
 // Pagdawat, ablihi ang kamot
 @Composable fun RecvS(st: Store, close: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }   // Ayaw og tulog, bay
     val x = st.xfer?.takeIf { it.second.startsWith("Receiving") }
     // Dinhi ra ang celebration, bay
     LaunchedEffect(Unit) { st.recvDone = null }
@@ -915,6 +950,11 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
         Radar(st.name, emptyList(), null)
         Text("Ready to receive", Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
         Text("Keep Tyshare open. When someone nearby sends you files, you’ll get a prompt to accept. No Wi‑Fi connection needed.", Modifier.padding(vertical = 10.dp).fillMaxWidth(), color = mute, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // QR code, i-scan lang
+            QrCode(st.node.qrPayload)
+            Text("Can’t find this phone? Scan this on the sender’s phone.", Modifier.padding(top = 8.dp), color = mute, fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
     }
     if (st.node.status.isNotEmpty()) {
         Text(st.node.status, Modifier.padding(bottom = 10.dp).fillMaxWidth(), fontSize = 13.sp, color = Color(0xFFD64545), textAlign = TextAlign.Center)
@@ -937,13 +977,20 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     val scope = rememberCoroutineScope()
     val isApp = i.name.endsWith(".apk", true) || i.name.endsWith(".apks", true) || i.name.endsWith(".xapk", true)
     if (isApp && f.exists()) {
-        Btn("Install", Sky, Ink0, {
+        var busy by remember { mutableStateOf(false) }   // Ayaw og doble-tap
+        Btn(if (busy) "Preparing…" else "Install", Sky, Ink0, {
             if (!Installer.canInstall(ctx)) { ctx.say("Allow installs from Tyshare, then tap Install again"); Installer.askAllow(ctx) }
             else scope.launch {
-                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { Installer.install(ctx, f, i.name); null } catch (e: Exception) { e.message ?: "unknown error" } }
-                if (r != null) ctx.say("Couldn’t install: $r")
+                if (!busy) {
+                    busy = true
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { Installer.install(ctx, f, i.name); null } catch (e: Exception) { e.message ?: "unknown error" } }
+                    busy = false
+                    if (r != null) ctx.say("Couldn’t install: $r")
+                }
             }
-        }); Spacer(Modifier.height(10.dp))
+        }, !busy)
+        if (Installer.status.isNotBlank()) Text(Installer.status, Modifier.fillMaxWidth().padding(top = 8.dp), color = mute, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
     }
     if (f.exists()) { Btn("Save to device", Sky, Ink0, { save.launch(i.name) }); Spacer(Modifier.height(10.dp)) }
     if (i.link != null) { Btn("Open link", Sky, Ink0, { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(i.link))) }); Spacer(Modifier.height(10.dp)) }

@@ -108,7 +108,7 @@ fun nearbyPerms(): Array<String> = when {
 }
 
 // Ang kauban nga telepono
-class Peer(val id: String, val alias: String)
+class Peer(val id: String, val alias: String, val tag: String = "")
 // Dunay moabot, andam na?
 class Incoming(val alias: String, val files: List<Pair<String, Long>>, val total: Long, val code: String = "") { val ok = CompletableDeferred<Boolean>() }
 
@@ -133,6 +133,13 @@ class Node(val ctx: Context, val st: Store) {
     var status by mutableStateOf("")
 
     private var running = false
+    private var tries = 0
+
+    // Tag para sa QR
+    val pairTag = (100000 + java.security.SecureRandom().nextInt(900000)).toString()
+    val qrPayload get() = "tyshare:$pairTag"
+    private val tagRe = Regex("^(.*)#(\\d{6})$")
+    private fun splitName(n: String): Pair<String, String> { val m = tagRe.find(n); return if (m != null) m.groupValues[1] to m.groupValues[2] else n to "" }
     private var want = false            // Single pa, nangita og match
     private val names = ConcurrentHashMap<String, String>()
     private val codes = ConcurrentHashMap<String, String>()
@@ -169,8 +176,20 @@ class Node(val ctx: Context, val st: Store) {
 
     private fun advertise() {
         conn.stopAdvertising()   // Bag-ong ngalan, bag-ong ako
-        conn.startAdvertising(st.name.ifBlank { st.defaultName }, SVC, life, AdvertisingOptions.Builder().setStrategy(strat).build())
-            .addOnSuccessListener { status = "" }.addOnFailureListener { problem(it) }
+        conn.startAdvertising(st.name.ifBlank { st.defaultName } + "#" + pairTag, SVC, life, AdvertisingOptions.Builder().setStrategy(strat).build())
+            .addOnSuccessListener { tries = 0; status = "" }
+            .addOnFailureListener { problem(it); if ((it as? ApiException)?.statusCode != ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING) retryAdvertise() }
+    }
+
+    // Sulayi balik, ayaw pag-undang
+    private fun retryAdvertise() {
+        if (tries++ >= 5) return
+        scope.launch { delay(2000L * tries); if (running && !want && inn == null && incoming == null && out == null) advertise() }
+    }
+
+    // Ablihi balik ang pultahan
+    private fun reAdvertiseLater() {
+        scope.launch { delay(1200); if (running && !want && inn == null && incoming == null && out == null) advertise() }
     }
 
     private fun find() {
@@ -180,19 +199,20 @@ class Node(val ctx: Context, val st: Store) {
     }
 
     private val disc = object : EndpointDiscoveryCallback() {
-        override fun onEndpointFound(ep: String, i: DiscoveredEndpointInfo) { peers[ep] = Peer(ep, i.endpointName) }
+        override fun onEndpointFound(ep: String, i: DiscoveredEndpointInfo) { val (a, t) = splitName(i.endpointName); peers[ep] = Peer(ep, a, t) }
         override fun onEndpointLost(ep: String) { peers.remove(ep) }
     }
 
     private val life = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(ep: String, info: ConnectionInfo) {
-            names[ep] = info.endpointName
+            names[ep] = splitName(info.endpointName).first
             @Suppress("DEPRECATION") val code = info.authenticationToken
             codes[ep] = code
             out?.takeIf { it.peer.id == ep }?.code = code
             conn.acceptConnection(ep, pay)   // Hulat sa Accept, ayaw pugos
         }
         override fun onConnectionResult(ep: String, r: ConnectionResolution) {
+            if (!r.status.isSuccess) { names.remove(ep); codes.remove(ep); reAdvertiseLater() }
             val o = out?.takeIf { it.peer.id == ep } ?: return
             if (r.status.isSuccess) o.connected.complete(true) else o.fail("${o.peer.alias} didn’t accept the connection")
         }
@@ -202,6 +222,7 @@ class Node(val ctx: Context, val st: Store) {
             if (incEp == ep) incoming?.ok?.complete(false)
             inn?.takeIf { it.ep == ep }?.let { inn = null; st.xfer = null }
             names.remove(ep); codes.remove(ep)
+            reAdvertiseLater()
         }
     }
 
@@ -249,6 +270,8 @@ class Node(val ctx: Context, val st: Store) {
         val a = JSONArray(text)
         val files = List(a.length()) { val o = a.getJSONObject(it); o.getString("n") to o.getLong("s") }
         for (k in 0 until a.length()) AppIcons.learn(a.getJSONObject(k).getString("n"), a.getJSONObject(k).optString("i"))
+        // Patay na, limpyohi na
+        inn?.let { if (System.currentTimeMillis() - it.seen > 45000) { try { conn.disconnectFromEndpoint(it.ep) } catch (e: Exception) { }; inn = null; st.xfer = null } }
         if (incoming != null || inn != null || files.isEmpty()) { msg(ep, """{"t":"r","ok":false}"""); return }
         val alias = names[ep] ?: "Someone nearby"
         val inc = Incoming(alias, files, files.sumOf { it.second }.coerceAtLeast(1), codes[ep] ?: "")
@@ -264,6 +287,7 @@ class Node(val ctx: Context, val st: Store) {
         val map = ConcurrentHashMap<Long, Int>()
         val parked = ConcurrentHashMap.newKeySet<Long>()
         val got = ConcurrentHashMap<Long, Long>()
+        @Volatile var seen = System.currentTimeMillis()
         private val t0 = System.currentTimeMillis()
         private var finished = 0
         private var last = 0L
@@ -274,6 +298,7 @@ class Node(val ctx: Context, val st: Store) {
             st.xfer = (g.toFloat() / total).coerceIn(0f, 1f) to "Receiving from $alias • ${fmt(g * 1000 / maxOf(System.currentTimeMillis() - t0, 1))}/s"
         }
         fun update(u: PayloadTransferUpdate) {
+            seen = System.currentTimeMillis()
             if (!map.containsKey(u.payloadId) && !filePayloads.containsKey(u.payloadId)) return
             when (u.status) {
                 PayloadTransferUpdate.Status.IN_PROGRESS -> { got[u.payloadId] = u.bytesTransferred; progress() }
@@ -315,7 +340,7 @@ class Node(val ctx: Context, val st: Store) {
             // Limpyohi ang kalat sa Nearby
             try { f.asUri()?.let { ctx.contentResolver.delete(it, null, null) } } catch (e: Exception) { }
             try { f.asJavaFile()?.delete() } catch (e: Exception) { }
-        } catch (e: Exception) { }
+        } catch (e: Exception) { status = "Couldn’t save $name: ${e.message}" }
         if (r.oneDone()) { if (inn === r) { inn = null; st.xfer = null; st.recvDone = r.alias }; conn.disconnectFromEndpoint(r.ep) }
     }
 

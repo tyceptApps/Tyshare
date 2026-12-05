@@ -25,5 +25,7 @@ dependencies{
  implementation("androidx.activity:activity-compose:1.9.2")
  implementation("androidx.core:core-ktx:1.13.1")
  implementation("com.google.android.gms:play-services-nearby:19.3.0")
+ implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+ implementation("com.google.zxing:core:3.5.3")
  implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }
