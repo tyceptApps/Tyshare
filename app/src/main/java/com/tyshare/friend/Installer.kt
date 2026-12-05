@@ -1,0 +1,77 @@
+package com.tyshare.friend
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * Installs a received .apk, or an .apks / .xapk bundle (base + split APKs), straight from Tyshare.
+ * Apps with split APKs are sent as one .apks bundle, and Android's normal installer can't open that,
+ * so we hand every APK inside it to the system PackageInstaller in a single session.
+ */
+object Installer {
+    private const val ACT = "com.tyshare.friend.INSTALL_RESULT"
+    private var listening = false
+
+    fun canInstall(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
+
+    fun askAllow(ctx: Context) {
+        try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+    }
+
+    private fun listen(app: Context) {
+        if (listening) return
+        listening = true
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        @Suppress("DEPRECATION") val confirm = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                        try { c.startActivity(confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { c.say("Couldn’t open the installer") }
+                    }
+                    PackageInstaller.STATUS_SUCCESS -> c.say("Installed")
+                    else -> c.say(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed")
+                }
+            }
+        }, IntentFilter(ACT), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /** Blocking (copies the file): call from a background thread. Throws if the package can't be read. */
+    fun install(ctx: Context, file: File, name: String) {
+        val app = ctx.applicationContext
+        val pi = app.packageManager.packageInstaller
+        val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        val s = pi.openSession(id)
+        try {
+            var n = 0
+            val bundle = name.endsWith(".apks", true) || name.endsWith(".xapk", true)
+            if (bundle) {
+                ZipInputStream(file.inputStream().buffered()).use { z ->
+                    while (true) {
+                        val e = z.nextEntry ?: break
+                        if (!e.isDirectory && e.name.endsWith(".apk", true)) s.openWrite("part${n++}.apk", 0, -1).use { o -> z.copyTo(o, 256 * 1024); s.fsync(o) }
+                        z.closeEntry()
+                    }
+                }
+            } else {
+                s.openWrite("base.apk", 0, file.length()).use { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) }; s.fsync(o) }
+                n = 1
+            }
+            if (n == 0) throw IllegalStateException("No APK files inside")
+            listen(app)
+            val pend = PendingIntent.getBroadcast(app, id, Intent(ACT).setPackage(app.packageName), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
+            s.commit(pend.intentSender)
+        } catch (e: Exception) {
+            s.abandon(); throw e
+        } finally { s.close() }
+    }
+}

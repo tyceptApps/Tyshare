@@ -1,0 +1,3 @@
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-keep class com.google.android.gms.nearby.** { *; }
