@@ -94,7 +94,7 @@ val mute = Color(0xFF8E8E93)
 class MainActivity : ComponentActivity() {
     private lateinit var st: Store
     private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { st.node.start(); if (st.node.hasPerms() && wantFix) fixNearby() }
-    private val enableBt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { st.node.start(); if (wantFix) fixNearby() }
+    private val enableBt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshRadios(); st.node.start(); if (wantFix) fixNearby() }
     private var wantFix = false
     /**
      * "Fix and try again": walks through whatever is missing, one tap each.
@@ -133,12 +133,26 @@ class MainActivity : ComponentActivity() {
         val clear = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(clear, clear), navigationBarStyle = SystemBarStyle.light(clear, clear))
         st = Store(this); st.node = Node(this, st); st.askPerms = { requestNearby() }; st.fix = { fixNearby() }
+        // Bantayi ang Bluetooth, bay
+        ContextCompat.registerReceiver(this, btWatch, android.content.IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply { addAction(WifiManager.WIFI_STATE_CHANGED_ACTION) }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        refreshRadios()
         setContent { App(st) }
     }
     // Ablihi lang, makit-an na ka
+    // Naka-on ba o dili?
+    private fun refreshRadios() {
+        val bt = try { (getSystemService(BLUETOOTH_SERVICE) as BluetoothManager).adapter } catch (e: Exception) { null }
+        st.btOff = bt != null && !bt.isEnabled
+        val wm = try { applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager } catch (e: Exception) { null }
+        st.wifiOff = wm != null && !wm.isWifiEnabled
+    }
+    private val btWatch = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) { refreshRadios() }
+    }
+    override fun onResume() { super.onResume(); refreshRadios() }
     override fun onStart() { super.onStart(); if (st.onb) requestNearby() }
     override fun onStop() { super.onStop(); st.node.pause() }
-    override fun onDestroy() { super.onDestroy(); st.node.stop() }
+    override fun onDestroy() { super.onDestroy(); try { unregisterReceiver(btWatch) } catch (e: Exception) { }; st.node.stop() }
 }
 
 /** Remembers where each tappable element is on screen, so its sheet can grow out of (and shrink back into) it. */
@@ -192,6 +206,7 @@ class Mo(val reg: MutableMap<String, Rect>)
             Main(st, m) { open(it) }
         }
         val s = sheet
+        LaunchedEffect(s?.key, st.btOff, st.wifiOff) { if (st.radiosOff && (s?.key == "recv" || s?.key == "send")) st.radioPrompt = true }
         if (s != null) {
             val base = bg()
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -277,6 +292,7 @@ fun appTypography(): Typography {
                     }
                 }
                 st.node.incoming?.let { inc -> AcceptSheet(inc) }
+                if (st.radioPrompt && st.radiosOff) RadioDialog(st)
             }
         }
     }
@@ -495,14 +511,17 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
                         ActBtn("Files", FilesC, Modifier.morph(m, "send:files"), { open(Sheet("send", "files")) }) { FolderIcon(Color.White, 28.dp) }
                     }
                     Spacer(Modifier.height(26.dp))
-                    val cardShape = RoundedCornerShape(22.dp)
-                    Row(Modifier.fillMaxWidth().softShadow(22.dp).background(Color.White, cardShape).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        UsageRing(frac)
-                        Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text("${gb(sto.second - sto.first)} GB free", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("${gb(sto.first)} GB used of ${gb(sto.second)} GB", Modifier.padding(top = 2.dp), fontSize = 13.sp, color = Color(0xFF5C6470))
+                    // Bodega, tan-awa kung puno
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(TxPanel).padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Storage", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TxMute)
+                            Text("${(frac * 100).roundToInt()}% used", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SendC)
                         }
+                        Text("${gb(sto.second - sto.first)} GB free", Modifier.padding(top = 4.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = TxInk)
+                        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFFD8EAFA))) {
+                            Box(Modifier.fillMaxWidth(frac.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(Color(0xFF4C9BEA), SendC))))
+                        }
+                        Text("${gb(sto.first)} GB used of ${gb(sto.second)} GB", Modifier.padding(top = 8.dp), fontSize = 12.sp, color = TxMute)
                     }
                     if (x != null) {
                         Spacer(Modifier.height(16.dp))
@@ -511,7 +530,7 @@ val SendC = Color(0xFF1F6FBF); val FilesC = Color(0xFF0E8F9B)
                             LinearProgressIndicator({ x.first }, Modifier.fillMaxWidth().padding(top = 10.dp).height(6.dp).clip(CircleShape), color = Sky)
                         }
                     }
-                    Section("Recent")
+                    Text("Recent", Modifier.padding(start = 4.dp, top = 26.dp, bottom = 6.dp), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = TxInk)
                     val l = st.items.sortedByDescending { it.t }.take(6)
                     if (l.isEmpty()) Empty("Nothing sent or received yet. Tap Send to share your first file.")
                     l.forEach { i -> ItemRow(i, Modifier.morph(m, "item:${i.id}")) { open(Sheet("item", i.id)) } }
@@ -886,7 +905,7 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
                         repeat(3 - row.size) { Spacer(Modifier.width(86.dp)) }
                     }
                 }
-                if (st.node.status.isNotEmpty()) {
+                if (st.node.status.isNotEmpty() && !st.radiosOff) {
                     Text(st.node.status, Modifier.padding(vertical = 12.dp).fillMaxWidth(), fontSize = 13.sp, color = Color(0xFFC0262D), textAlign = TextAlign.Center)
                     Btn("Fix and try again", Sky, Color.White, { st.fix() })
                 }
@@ -912,6 +931,47 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
     }
     }
     }
+    }
+}
+
+// Buhi-a ang Bluetooth, palihug
+@Composable fun BoxScope.RadioDialog(st: Store) {
+    val bt = st.btOff; val wf = st.wifiOff
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(0.75f, 380f)) }
+    BackHandler { st.radioPrompt = false }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * 0.45f }.background(Color.Black).clickable(remember { MutableInteractionSource() }, null) { st.radioPrompt = false })
+    val sh = RoundedCornerShape(30.dp)
+    val title = if (bt && wf) "Bluetooth and Wi‑Fi are off" else if (bt) "Bluetooth is off" else "Wi‑Fi is off"
+    val body = if (bt && wf) "Tyshare needs both. Android will ask about Bluetooth first, then open the Wi‑Fi switch. Wi‑Fi doesn’t need to connect to any network."
+        else if (bt) "Turn it on so nearby phones can find each other. Wi‑Fi doesn’t need to be connected to anything."
+        else "Tap the Wi‑Fi switch in the panel Android opens. It doesn’t need to connect to any network."
+    val go = if (bt && wf) "Turn them on" else if (bt) "Turn on Bluetooth" else "Turn on Wi‑Fi"
+    Column(Modifier.align(Alignment.Center).padding(horizontal = 28.dp).fillMaxWidth().graphicsLayer { val k = 0.9f + 0.1f * enter.value; scaleX = k; scaleY = k; alpha = enter.value.coerceIn(0f, 1f) }.shadow(24.dp, sh).clip(sh).background(Color.White).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))), Alignment.Center) {
+            Canvas(Modifier.size(30.dp)) {
+                val w = size.width; val h = size.height
+                val st2 = androidx.compose.ui.graphics.drawscope.Stroke(width = w * .11f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                if (bt) {
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w * .2f, h * .3f); lineTo(w * .8f, h * .7f); lineTo(w * .5f, h * .95f); lineTo(w * .5f, h * .05f); lineTo(w * .8f, h * .3f); lineTo(w * .2f, h * .7f)
+                    }
+                    drawPath(path, Color.White, style = st2)
+                } else {
+                    val cx = w * .5f; val cy = h * .84f
+                    listOf(.26f, .5f, .74f).forEach { r -> drawArc(Color.White, 225f, 90f, false, Offset(cx - r * w, cy - r * w), androidx.compose.ui.geometry.Size(2f * r * w, 2f * r * w), style = st2) }
+                    drawCircle(Color.White, w * .07f, Offset(cx, cy))
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = TxInk, textAlign = TextAlign.Center)
+        Text(body, Modifier.padding(top = 6.dp), fontSize = 14.sp, color = TxMute, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Color(0xFFF1F1F3)).bounce { st.radioPrompt = false }, Alignment.Center) { Text("Not now", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TxInk) }
+            Box(Modifier.weight(1.7f).height(52.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))).bounce { st.radioPrompt = false; st.fix() }, Alignment.Center) { Text(go, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1) }
+        }
     }
 }
 
@@ -1010,13 +1070,13 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
         // Beacon nga naghulat, kalma
         val me = st.name.ifBlank { st.defaultName }
         val ph = rememberInfiniteTransition(label = "beacon").animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "ph")
-        Box(Modifier.fillMaxWidth().height(210.dp), Alignment.Center) {
-            for (k in 0..2) Box(Modifier.size(104.dp).graphicsLayer {
+        Box(Modifier.fillMaxWidth().height(170.dp), Alignment.Center) {
+            for (k in 0..2) Box(Modifier.size(92.dp).graphicsLayer {
                 val f = (ph.value + k / 3f) % 1f
-                scaleX = 1f + 1.2f * f; scaleY = 1f + 1.2f * f; alpha = (1f - f) * 0.2f
+                scaleX = 1f + 1.1f * f; scaleY = 1f + 1.1f * f; alpha = (1f - f) * 0.2f
             }.clip(CircleShape).background(TxBlue))
-            Box(Modifier.size(104.dp).shadow(14.dp, CircleShape).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))), Alignment.Center) {
-                Text(me.take(1).uppercase(), fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Box(Modifier.size(92.dp).shadow(14.dp, CircleShape).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2B84D8), Color(0xFF1F6FC1)))), Alignment.Center) {
+                Text(me.take(1).uppercase(), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
             }
         }
         Box(Modifier.fillMaxWidth(), Alignment.Center) {
@@ -1024,17 +1084,17 @@ private fun kindOf(n: String): Triple<String, Color, Color> {
                 Text("Visible as $me", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF138A5B), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text("Ready to receive", Modifier.padding(top = 14.dp).fillMaxWidth(), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text("Ready to receive", Modifier.padding(top = 10.dp).fillMaxWidth(), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
         Text("Keep Tyshare open. You’ll get a prompt to accept.", Modifier.padding(top = 4.dp).fillMaxWidth(), color = mute, fontSize = 13.sp, textAlign = TextAlign.Center)
         // Tiket sa koneksyon, i-scan
-        Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 12.dp).clip(RoundedCornerShape(28.dp)).background(TxPanel).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp).clip(RoundedCornerShape(28.dp)).background(TxPanel).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Scan to connect", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TxBlue)
-            Spacer(Modifier.height(10.dp))
-            QrCode(st.node.qrPayload, 140.dp)
-            Text("Tap Scan QR code on the sender’s phone.", Modifier.padding(top = 10.dp), color = TxMute, fontSize = 12.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            QrCode(st.node.qrPayload, 124.dp)
+            Text("Tap Scan QR code on the sender’s phone.", Modifier.padding(top = 8.dp), color = TxMute, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
-    if (st.node.status.isNotEmpty()) {
+    if (st.node.status.isNotEmpty() && !st.radiosOff) {
         Text(st.node.status, Modifier.padding(bottom = 10.dp).fillMaxWidth(), fontSize = 13.sp, color = Color(0xFFD64545), textAlign = TextAlign.Center)
         Btn("Fix and try again", Sky, Color.White, { st.fix() })
     }

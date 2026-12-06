@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Home: storage is a flat card with a progress bar and Recent has a bolder heading. Send, Receive and Files keep their original look.
+- Bluetooth and Wi-Fi prompt: opening Send or Receive with Bluetooth or Wi-Fi off shows a popup with a button to turn it on (Android asks you to confirm Bluetooth once, and opens the Wi-Fi switch panel). The popup closes by itself when they are on.
+- Receive screen is tighter (smaller beacon and QR) so it no longer scrolls, even when the "Turn on Bluetooth and Wi-Fi" message and button are showing.
 - New accept prompt: a bottom card that springs up with the sender's avatar, a preview of the files, and big Decline and Accept buttons. The green dot beside "Visible as" is gone.
 - New Receive screen: a pulsing beacon around your phone's avatar, a green "Visible as" chip, and a QR ticket to scan.
 - New Send screen: a stack of your files on top, nearby phones as tappable avatars that pop in (skeleton circles while searching), and a **Scan QR code** button pinned at the bottom. Receive fits one screen too.

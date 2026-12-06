@@ -64,6 +64,10 @@ class Store(ctx: Context) {
     lateinit var node: Node
     var askPerms: () -> Unit = {}
     var fix: () -> Unit = {}
+    var btOff by mutableStateOf(false)
+    var wifiOff by mutableStateOf(false)
+    val radiosOff get() = btOff || wifiOff
+    var radioPrompt by mutableStateOf(false)
     fun file(id: String) = File(dir, id)
     fun save() {
         val a = JSONArray()
